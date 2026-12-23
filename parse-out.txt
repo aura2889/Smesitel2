@@ -1,0 +1,15 @@
+способ монтажа=встраиваемый: total=1556, собрано=1556
+особенность=встраиваемый: total=279, собрано=279
+уникальных карточек: 1556
+назначения: ['для биде', 'для ванны', 'для ванны (с комплектующими)', 'для душа', 'для кухни (мойки)', 'для раковины (умывальника)', 'комплект смесителей', 'на борт ванны']
+назначение=для биде: total=88, собрано=88
+назначение=для ванны: total=329, собрано=329
+назначение=для ванны (с комплектующими): total=56, собрано=56
+назначение=для душа: total=362, собрано=362
+назначение=для кухни (мойки): total=135, собрано=135
+назначение=для раковины (умывальника): total=565, собрано=565
+назначение=комплект смесителей: total=10, собрано=10
+назначение=на борт ванны: total=11, собрано=11
+/home/runner/work/Smesitel2/Smesitel2/scripts/parse.py:80: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  json.dump({"generated": datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC"), "query": "смеситель скрытого монтажа",
+готово: data.json, 1556 шт., от 1780 ₸
