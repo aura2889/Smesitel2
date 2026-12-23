@@ -1,9 +1,9 @@
-"""Ручной парсинг Kaspi Магазина: «смеситель скрытого монтажа», от самой низкой цены. -> data.json"""
-import json, re, time, html as htmllib, urllib.request, urllib.parse, datetime, sys
+"""Ручной парсинг Kaspi Магазина: смесители скрытого монтажа (Способ монтажа = встраиваемый),
+от самой низкой цены. -> data.json"""
+import json, re, time, html as htmllib, urllib.request, urllib.parse, datetime
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 BASE = "https://kaspi.kz"
-QUERY = "смеситель скрытого монтажа"
 lines = []
 def log(s):
     print(s, flush=True); lines.append(s)
@@ -14,56 +14,69 @@ def get(url, tries=4):
     for i in range(tries):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json, text/*",
-                "Accept-Language": "ru-RU,ru;q=0.9", "Referer": BASE + "/shop/search/?text=" + urllib.parse.quote(QUERY)})
+                "Accept-Language": "ru-RU,ru;q=0.9", "Referer": BASE + "/shop/c/faucets/"})
             with urllib.request.urlopen(req, timeout=40) as r:
                 return r.read().decode("utf-8", "replace")
         except Exception as e:
             last = e; time.sleep(2 * (i + 1))
     raise last
 
-def page(p, q="", sort="price-asc"):
-    u = BASE + "/yml/product-view/pl/results?page=%d&q=%s&text=%s&sort=%s&qs=&ui=d&i=-1&c=750000000" % (
-        p, urllib.parse.quote(q), urllib.parse.quote(QUERY), sort)
-    return json.loads(get(u))["data"]
+TAIL = "&ui=d&i=-1&c=750000000"
+def res(q, page, sort="price-asc"):
+    return json.loads(get(BASE + "/yml/product-view/pl/results?page=%d&q=%s&text=&sort=%s&qs=" % (page, urllib.parse.quote(q), sort) + TAIL))["data"]
+def flt(q, sort="price-asc"):
+    return json.loads(get(BASE + "/yml/product-view/pl/filters?q=%s&text=&sort=%s&qs=&page=0" % (urllib.parse.quote(q), sort) + TAIL))["data"]
 
-def filters(q="", sort="price-asc"):
-    u = BASE + "/yml/product-view/pl/filters?q=%s&text=%s&sort=%s&qs=&page=0&ui=d&i=-1&c=750000000" % (
-        urllib.parse.quote(q), urllib.parse.quote(QUERY), sort)
-    return json.loads(get(u))["data"]
+def crawl(q, label):
+    d0 = flt(q)
+    total = d0["total"]; pages = min((total + 11) // 12, 300)
+    out, seen = [], set()
+    for p in range(pages):
+        try:
+            cards = d0["cards"] if p == 0 else res(q, p)
+        except Exception as e:
+            log("  [%s] стоп на стр. %d: %s" % (label, p, e)); break
+        new = 0
+        for c in cards:
+            if c["id"] in seen: continue
+            seen.add(c["id"]); out.append(c); new += 1
+        if new == 0: break
+        time.sleep(0.35)
+    log("%s: total=%s, собрано=%d" % (label, total, len(out)))
+    return out
 
-f0 = filters()
-log("total (поиск): %s; категории: %s" % (f0.get("total"), json.dumps(f0.get("treeCategory"), ensure_ascii=False)[:900]))
-log("фильтры: %s" % [(f["id"], f["title"]) for f in f0.get("filters", [])])
-log("первая страница: %s" % [(c["title"][:60], c["unitPrice"]) for c in f0["cards"]])
+CAT = ":category:Faucets"
+INST = CAT + ":Faucets*Installation style:встраиваемый"
+FEAT = CAT + ":Faucets*Features:встраиваемый"
+cards = {}
+for q, label in ((INST, "способ монтажа=встраиваемый"), (FEAT, "особенность=встраиваемый")):
+    for c in crawl(q, label):
+        cards.setdefault(c["id"], c)
+log("уникальных карточек: %d" % len(cards))
 
-total = f0.get("total") or 0
-pages = min((total + 11) // 12, 300)
-log("страниц к обходу: %d" % pages)
-raw, seen = [], set()
-for p in range(pages):
-    try:
-        d = page(p)
-    except Exception as e:
-        log("стоп на странице %d: %s" % (p, e)); break
-    if not d: break
-    new = 0
-    for c in d:
-        if c["id"] in seen: continue
-        seen.add(c["id"]); raw.append(c); new += 1
-    if new == 0: break
-    if p % 20 == 0: log("стр. %d, собрано %d, последняя цена %s" % (p, len(raw), d[-1]["unitPrice"]))
-    time.sleep(0.4)
-log("собрано карточек всего: %d" % len(raw))
+purposes = {}
+d0 = flt(INST)
+for f in d0["filters"]:
+    if f["id"] == "Faucets*Purpose":
+        for r in f["rows"]:
+            if r["count"] > 0: purposes[r["id"].split(":", 2)[-1]] = r["id"]
+log("назначения: %s" % list(purposes))
+purpose_of = {}
+for name, rid in purposes.items():
+    for c in crawl(INST + rid.replace(":Faucets*", ":Faucets*", 1) if rid.startswith(":") else INST + ":" + rid, "назначение=" + name):
+        purpose_of.setdefault(c["id"], name)
 
-def clean(t): return htmllib.unescape(t)
+PART_RE = re.compile(r"скрыт(ая|ой|ую) част|встраиваем(ая|ой|ую) част|монтажн(ая|ой) част|механизм|внутренн(яя|ей|юю) част|базов(ая|ый) (блок|част)", re.I)
 items = []
-for c in raw:
+for c in cards.values():
+    t = htmllib.unescape(c["title"])
     items.append({
-        "id": c["id"], "title": clean(c["title"]), "brand": c.get("brand"), "price": c["unitPrice"],
-        "rating": c.get("rating"), "url": BASE + "/shop" + c["shopLink"].split("?")[0],
+        "id": c["id"], "title": t, "brand": c.get("brand"), "price": c["unitPrice"], "rating": c.get("rating"),
+        "url": BASE + "/shop" + c["shopLink"].split("?")[0],
         "image": (c.get("previewImages") or [{}])[0].get("medium"), "created": c.get("createdTime"),
-        "category": c.get("categoryRu") or c.get("category"),
+        "purpose": purpose_of.get(c["id"], ""), "part": bool(PART_RE.search(t)),
     })
-json.dump({"generated": datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC"), "query": QUERY,
+items.sort(key=lambda x: x["price"])
+json.dump({"generated": datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC"), "query": "смеситель скрытого монтажа",
            "count": len(items), "items": items}, open("data.json", "w"), ensure_ascii=False)
-log("готово: data.json")
+log("готово: data.json, %d шт., от %s ₸" % (len(items), items[0]["price"] if items else "-"))
