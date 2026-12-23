@@ -38,7 +38,8 @@ h1{font-size:19px;margin:0}
   <input id="pmin" type="number" inputmode="numeric" placeholder="Цена от">
   <input id="pmax" type="number" inputmode="numeric" placeholder="Цена до">
   <select id="brand"><option value="">Все бренды</option></select>
-  <select id="sort">
+  <select class="full" id="purpose"><option value="">Любое назначение</option></select>
+  <select class="full" id="sort">
     <option value="asc">Сначала дешёвые</option>
     <option value="desc">Сначала дорогие</option>
     <option value="rating">Высокий рейтинг</option>
@@ -58,13 +59,15 @@ async function load(){
     $("meta").textContent="Обновлено "+d.generated+" · найдено: "+d.count;
     const brands=[...new Set(DATA.map(x=>x.brand).filter(Boolean))].sort();
     $("brand").innerHTML='<option value="">Все бренды</option>'+brands.map(b=>`<option>${esc(b)}</option>`).join("");
+    const ps=[...new Set(DATA.map(x=>x.purpose).filter(Boolean))].sort();
+    $("purpose").innerHTML='<option value="">Любое назначение</option>'+ps.map(b=>`<option>${esc(b)}</option>`).join("");
     render();
   }catch(e){$("meta").textContent="Не удалось загрузить data.json"}
 }
 function isNew(x){return x.created&&(Date.now()-new Date(x.created))<86400000*2}
 function render(){
-  const q=$("q").value.trim().toLowerCase(),br=$("brand").value,pmin=+$("pmin").value||0,pmax=+$("pmax").value||Infinity;
-  let a=DATA.filter(x=>x.price>=pmin&&x.price<=pmax&&(!br||x.brand===br)&&(!q||x.title.toLowerCase().includes(q)));
+  const q=$("q").value.trim().toLowerCase(),br=$("brand").value,pu=$("purpose").value,pmin=+$("pmin").value||0,pmax=+$("pmax").value||Infinity;
+  let a=DATA.filter(x=>x.price>=pmin&&x.price<=pmax&&(!br||x.brand===br)&&(!pu||x.purpose===pu)&&(!q||x.title.toLowerCase().includes(q)));
   const s=$("sort").value;
   if(s==="asc")a.sort((x,y)=>x.price-y.price);
   else if(s==="desc")a.sort((x,y)=>y.price-x.price);
@@ -73,10 +76,10 @@ function render(){
   $("list").innerHTML=a.length?a.map(x=>`<div class="card">${x.image?`<img src="${esc(x.image)}" loading="lazy" alt="">`:""}
     <div><div class="t">${esc(x.title)}${isNew(x)?'<span class="new">новая</span>':""}</div>
     <div class="price">${fmt(x.price)}</div>
-    <div class="meta">${esc(x.brand||"")}${x.rating?" · ★ "+x.rating:""}</div>
+    <div class="meta">${esc(x.brand||"")}${x.purpose?" · "+esc(x.purpose):""}${x.rating?" · ★ "+x.rating:""}</div>${x.part?'<div class="meta" style="color:var(--warn)">⚠ возможно, только скрытая часть (без внешней панели)</div>':""}
     <a class="btn" href="${esc(x.url)}" target="_blank" rel="noopener">Открыть в Kaspi</a></div></div>`).join(""):'<div class="empty">Ничего не найдено</div>';
 }
-["q","brand","pmin","pmax","sort"].forEach(id=>$(id).addEventListener("input",render));
+["q","brand","purpose","pmin","pmax","sort"].forEach(id=>$(id).addEventListener("input",render));
 load();
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 </script>
